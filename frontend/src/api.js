@@ -59,3 +59,9 @@ export function dischargePatient(id) {
 export function deletePatient(id) {
   return request(`/api/patients/${id}`, { method: "DELETE" });
 }
+
+
+// Voice entry: send the spoken text, get back the patient fields as JSON
+export function parseVoice(text) {
+  return request("/api/voice/parse", { method: "POST", body: JSON.stringify({ text }) });
+}

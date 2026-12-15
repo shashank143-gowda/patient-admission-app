@@ -6,6 +6,7 @@
 
 import { useState } from "react";
 import { validatePatient, todayString } from "../validation.js";
+import { parseVoice } from "../api.js";
 
 const EMPTY_FORM = {
   name: "",
@@ -26,6 +27,47 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
   const [errors, setErrors] = useState({}); // e.g. { name: "Name is required" }
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState(""); // "", "listening", "thinking"
+
+  // Voice entry: listen -> speech to text (browser) -> Gemini (backend) -> fill form
+  function startVoice() {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setServerError("Voice entry works in Google Chrome or Microsoft Edge");
+      return;
+    }
+    const recognizer = new SpeechRecognition();
+    recognizer.lang = "en-IN"; // Indian English
+
+    recognizer.onresult = async (event) => {
+      const text = event.results[0][0].transcript; // what the user said
+      setVoiceStatus("thinking");
+      try {
+        const data = await parseVoice(text);
+        // Copy only the fields Gemini found; keep the rest as they are
+        const filled = { ...form };
+        Object.entries(data).forEach(([key, value]) => {
+          if (value !== "" && value !== null) filled[key] = String(value);
+        });
+        setForm(filled);
+        setErrors({});
+        setServerError("");
+      } catch (err) {
+        setServerError(err.message);
+      } finally {
+        setVoiceStatus("");
+      }
+    };
+    recognizer.onerror = () => {
+      setVoiceStatus("");
+      setServerError("Could not hear you. Please allow the microphone and try again.");
+    };
+    recognizer.onend = () => setVoiceStatus((s) => (s === "listening" ? "" : s));
+
+    setServerError("");
+    setVoiceStatus("listening");
+    recognizer.start();
+  }
 
   // Update one field when the user types/selects
   function handleChange(event) {
@@ -76,6 +118,16 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
     <div className="modal-backdrop">
       <div className="modal">
         <h2>{isEditing ? "Edit Patient" : "Add Patient"}</h2>
+
+        {/* Voice entry button: only when adding a new patient */}
+        {!isEditing && (
+          <div className="voice-box">
+            <button type="button" className="btn btn-light" onClick={startVoice} disabled={voiceStatus !== ""}>
+              {voiceStatus === "listening" ? "🎙️ Listening..." : voiceStatus === "thinking" ? "⏳ Filling form..." : "🎤 Fill by voice"}
+            </button>
+            <small>e.g. "Ravi Kumar, 45, male, ICU, cardiology, Dr. Anil Kumar". Check the form, then click Add Patient.</small>
+          </div>
+        )}
 
         {serverError && <div className="alert alert-error">{serverError}</div>}
 

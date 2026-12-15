@@ -334,3 +334,6 @@ select:focus {
   .modal-buttons .btn { flex: 1; }
   .toast { left: 12px; right: 12px; top: 12px; }
 }
+/* Voice entry box at the top of the Add Patient form */
+.voice-box { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.voice-box small { color: #64748b; }

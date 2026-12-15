@@ -16,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from .database import Base, engine
-from .routers import patients
+from .routers import patients, voice
 
 # Create the database tables if they don't exist yet
 Base.metadata.create_all(bind=engine)
@@ -83,6 +83,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
 
 # Add all the /api/... routes from routers/patients.py
 app.include_router(patients.router)
+app.include_router(voice.router)  # voice entry (Gemini)
 
 
 @app.get("/")
