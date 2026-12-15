@@ -60,8 +60,23 @@ export function deletePatient(id) {
   return request(`/api/patients/${id}`, { method: "DELETE" });
 }
 
+// Voice entry: send the spoken text (and its language, e.g. "hi-IN"),
+// get back the patient fields as JSON, always in English
+export function parseVoice(text, language) {
+  return request("/api/voice/parse", { method: "POST", body: JSON.stringify({ text, language }) });
+}
 
-// Voice entry: send the spoken text, get back the patient fields as JSON
-export function parseVoice(text) {
-  return request("/api/voice/parse", { method: "POST", body: JSON.stringify({ text }) });
+// Bed availability for every ward: [{ ward, total, used, free }, ...]
+export function getBeds() {
+  return request("/api/beds");
+}
+
+// Numbers for the charts: { per_day: [...], by_department: [...] }
+export function getStats() {
+  return request("/api/patients/stats");
+}
+
+// AI discharge summary. notes = optional extra details typed by staff
+export function getDischargeSummary(id, notes) {
+  return request(`/api/patients/${id}/discharge-summary`, { method: "POST", body: JSON.stringify({ notes }) });
 }

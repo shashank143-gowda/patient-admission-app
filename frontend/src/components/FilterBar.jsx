@@ -16,7 +16,7 @@ export default function FilterBar({ filters, options, onChange, onClear }) {
       <input
         type="text"
         name="search"
-        placeholder="🔍  Search by names..."
+        placeholder="🔍  Search by name..."
         value={filters.search}
         onChange={handleChange}
       />

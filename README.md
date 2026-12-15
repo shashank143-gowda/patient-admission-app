@@ -1,4 +1,3 @@
-# patient-admission-app
 # Patient Admission Management App
 
 A web app where hospital staff can add, view, search, filter, edit, discharge and delete admitted patients.
@@ -40,6 +39,20 @@ A web app where hospital staff can add, view, search, filter, edit, discharge an
 - **Friendly empty state**: different messages for "no patients yet" and "no match"
 - **Polished header and theme**: logo, app name (CarePoint) and one colour theme set in `index.css`
 
+### New features
+
+| Feature | How it works | Main files |
+|---------|--------------|------------|
+| **Search + Ward / Department filters** | Search box and dropdowns send query params to `GET /api/patients` | `FilterBar.jsx`, `routers/patients.py` |
+| **Export to CSV (Excel)** | One button downloads the patients on screen (filters applied) as a `.csv` that opens in Excel. Done in the browser. | `exportCsv.js` |
+| **Print admission slip** | "🖨️ Slip" opens a printable page for that patient (can also "Save as PDF") | `print.js` |
+| **Charts** | Admissions per day (last 14 days) and patients by department, made with **Recharts**. Data from `GET /api/patients/stats` | `Charts.jsx` |
+| **Voice in Hindi / Kannada / mixed** | Pick the language, speak; the browser turns speech into text and **Gemini** fills the form in English (names written in English letters) | `PatientForm.jsx`, `routers/voice.py` |
+| **AI discharge summary** | "✨ Summary" lets staff add optional notes, then **Gemini** writes a short discharge note. Edit, copy or print it. Not saved in the DB. | `DischargeSummaryModal.jsx`, `routers/patients.py` |
+| **Bed availability** | Each ward has a fixed number of beds (`WARD_BEDS` in `constants.py`). Only "Admitted" patients use a bed. Admitting to a full ward is blocked by the form AND the backend (`400` error). | `BedAvailability.jsx`, `routers/patients.py` |
+
+No new database columns were added, so these features work on an existing Neon / Render table without any migration.
+
 **Validation (frontend AND backend):** Name required, letters only. Age required, 0 to 120. Gender, Ward, Department, Doctor required and must be from the list. Admission date required and not in the future. The backend replies with status `422` and a clear message, for example `{"detail": "Name must contain letters only", "errors": {"name": "Name must contain letters only"}}`.
 
 ---
@@ -54,9 +67,11 @@ patient-admission-app/
 │   │   ├── database.py        # DB connection (DATABASE_URL or SQLite)
 │   │   ├── models.py          # the "patients" table
 │   │   ├── schemas.py         # Pydantic validation rules
-│   │   ├── constants.py       # dropdown lists (genders, wards, doctors...)
+│   │   ├── constants.py       # dropdown lists, beds per ward
+│   │   ├── gemini.py          # one helper that calls Google Gemini
 │   │   └── routers/
-│   │       └── patients.py    # all /api endpoints
+│   │       ├── patients.py    # patients, beds, stats, AI discharge summary
+│   │       └── voice.py       # voice entry (Gemini)
 │   ├── show_db.py             # prints the patients table
 │   ├── requirements.txt
 │   └── .env.example
@@ -65,6 +80,9 @@ patient-admission-app/
 │   │   ├── App.jsx            # main screen, holds the state
 │   │   ├── api.js             # all calls to the backend
 │   │   ├── validation.js      # frontend validation rules
+│   │   ├── utils.js           # date formatting
+│   │   ├── exportCsv.js       # Export CSV button
+│   │   ├── print.js           # admission slip + discharge summary printouts
 │   │   ├── index.css          # all styles + mobile rules
 │   │   └── components/
 │   │       ├── FilterBar.jsx
@@ -72,6 +90,9 @@ patient-admission-app/
 │   │       ├── PatientForm.jsx    # add / edit pop-up
 │   │       ├── ConfirmDialog.jsx  # delete confirmation
 │   │       ├── SummaryCards.jsx   # Total / Admitted / Discharged boxes
+│   │       ├── BedAvailability.jsx # free beds per ward
+│   │       ├── Charts.jsx         # Recharts charts
+│   │       ├── DischargeSummaryModal.jsx # AI discharge summary pop-up
 │   │       └── Toast.jsx          # pop-up success / error message
 │   ├── package.json
 │   └── .env.example
@@ -90,6 +111,10 @@ patient-admission-app/
 | PUT | `/api/patients/{id}` | Edit a patient |
 | PATCH | `/api/patients/{id}/discharge` | Mark as Discharged (also saves today as `discharge_date`) |
 | DELETE | `/api/patients/{id}` | Delete a patient |
+| GET | `/api/beds` | Free / used beds for every ward |
+| GET | `/api/patients/stats` | Data for the two charts |
+| POST | `/api/patients/{id}/discharge-summary` | AI discharge note (body: `{"notes": "..."}`, optional) |
+| POST | `/api/voice/parse` | Speech text to form fields (body: `{"text": "...", "language": "hi-IN"}`) |
 
 ---
 
@@ -151,6 +176,8 @@ Open http://localhost:5173.
 4. Under **Environment** add:
    - `DATABASE_URL` = your database URL from Step 1
    - `ALLOWED_ORIGINS` = `*` for now (change to your Vercel URL after Step 3)
+   - `GEMINI_API_KEY` = your key from https://aistudio.google.com/apikey (voice entry + AI summary)
+   - `GEMINI_MODEL` = optional, only if you want a different Gemini model
 5. Deploy, then open `https://<your-service>.onrender.com/docs` to check it works.
 
 > The free Render plan sleeps after 15 minutes of no traffic, so the first request can take about a minute.
@@ -215,6 +242,9 @@ That's all. The frontend loads the lists from `GET /api/options`, and validation
 ### Change the app name or colours
 - Name and logo: the `<header>` in `frontend/src/App.jsx`.
 - Colours: the `:root` variables at the top of `frontend/src/index.css` (e.g. `--primary`).
+
+### Change the number of beds in a ward
+Edit `WARD_BEDS` in `backend/app/constants.py`, e.g. `"ICU": 8`. The bed boxes and the "full" check update automatically.
 
 ### Change a validation rule (e.g. max age 110)
 Change `MAX_AGE` in `backend/app/constants.py`, and the `120` in `frontend/src/validation.js`.

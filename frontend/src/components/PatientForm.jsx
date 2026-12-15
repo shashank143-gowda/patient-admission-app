@@ -19,7 +19,16 @@ const EMPTY_FORM = {
   status: "Admitted",
 };
 
-export default function PatientForm({ patient, options, onSave, onCancel }) {
+// Languages the microphone can listen in. Gemini understands all of them
+// (and a mix of them) and always fills the form in English.
+const VOICE_LANGUAGES = [
+  { code: "en-IN", label: "English" },
+  { code: "hi-IN", label: "हिंदी (Hindi)" },
+  { code: "kn-IN", label: "ಕನ್ನಡ (Kannada)" },
+];
+
+// beds = [{ ward, total, used, free }] from GET /api/beds, used to show "(full)" wards
+export default function PatientForm({ patient, options, beds = [], onSave, onCancel }) {
   const isEditing = patient !== null;
 
   // Start with the patient's data when editing, or an empty form when adding
@@ -28,6 +37,16 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
   const [serverError, setServerError] = useState("");
   const [saving, setSaving] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState(""); // "", "listening", "thinking"
+  const [voiceLang, setVoiceLang] = useState("en-IN");
+
+  // A ward is "full" for this form if it has no free bed,
+  // unless this patient is already admitted in that ward (they keep their bed).
+  function isWardFull(ward) {
+    const info = beds.find((b) => b.ward === ward);
+    if (!info || info.free > 0) return false;
+    const alreadyThere = isEditing && patient.ward === ward && patient.status === "Admitted";
+    return !alreadyThere;
+  }
 
   // Voice entry: listen -> speech to text (browser) -> Gemini (backend) -> fill form
   function startVoice() {
@@ -37,13 +56,13 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
       return;
     }
     const recognizer = new SpeechRecognition();
-    recognizer.lang = "en-IN"; // Indian English
+    recognizer.lang = voiceLang; // e.g. "hi-IN" = Hindi (India)
 
     recognizer.onresult = async (event) => {
       const text = event.results[0][0].transcript; // what the user said
       setVoiceStatus("thinking");
       try {
-        const data = await parseVoice(text);
+        const data = await parseVoice(text, voiceLang);
         // Copy only the fields Gemini found; keep the rest as they are
         const filled = { ...form };
         Object.entries(data).forEach(([key, value]) => {
@@ -81,6 +100,11 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
 
     // 1) Frontend validation
     const foundErrors = validatePatient(form, options);
+    // Bed check: block a full ward before even calling the backend
+    // (the backend checks again, in case someone else took the last bed)
+    if (form.status === "Admitted" && form.ward && isWardFull(form.ward)) {
+      foundErrors.ward = `${form.ward} is full. Please choose another ward.`;
+    }
     setErrors(foundErrors);
     if (Object.keys(foundErrors).length > 0) return;
 
@@ -98,20 +122,28 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
     }
   }
 
-  // Small helper to draw a dropdown with its label and error
-  function renderSelect(name, label, list) {
+  // Small helper to draw a dropdown with its label and error.
+  // getNote(item) can add text after an option, e.g. "ICU (full)".
+  function renderSelect(name, label, list, getNote = () => "") {
     return (
       <div className="field">
         <label htmlFor={name}>{label} *</label>
         <select id={name} name={name} value={form[name]} onChange={handleChange}>
           <option value="">-- Select {label} --</option>
           {list.map((item) => (
-            <option key={item} value={item}>{item}</option>
+            <option key={item} value={item}>{item}{getNote(item)}</option>
           ))}
         </select>
         {errors[name] && <span className="field-error">{errors[name]}</span>}
       </div>
     );
+  }
+
+  // Text after each ward in the dropdown: "(3 beds free)" or "(full)"
+  function wardNote(ward) {
+    const info = beds.find((b) => b.ward === ward);
+    if (!info) return "";
+    return isWardFull(ward) ? " (full)" : ` (${info.free} beds free)`;
   }
 
   return (
@@ -122,10 +154,21 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
         {/* Voice entry button: only when adding a new patient */}
         {!isEditing && (
           <div className="voice-box">
-            <button type="button" className="btn btn-light" onClick={startVoice} disabled={voiceStatus !== ""}>
-              {voiceStatus === "listening" ? "🎙️ Listening..." : voiceStatus === "thinking" ? "⏳ Filling form..." : "🎤 Fill by voice"}
-            </button>
-            <small>e.g. "Ravi Kumar, 45, male, ICU, cardiology, Dr. Anil Kumar". Check the form, then click Add Patient.</small>
+            <div className="voice-row">
+              <select value={voiceLang} onChange={(e) => setVoiceLang(e.target.value)} disabled={voiceStatus !== ""}>
+                {VOICE_LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>{l.label}</option>
+                ))}
+              </select>
+              <button type="button" className="btn btn-light" onClick={startVoice} disabled={voiceStatus !== ""}>
+                {voiceStatus === "listening" ? "🎙️ Listening..." : voiceStatus === "thinking" ? "⏳ Filling form..." : "🎤 Fill by voice"}
+              </button>
+            </div>
+            <small>
+              e.g. "Ravi Kumar, 45, male, ICU, cardiology, Dr. Anil Kumar" or in Hindi / Kannada / mixed:
+              "Ravi Kumar, pachas saal, purush, ICU, dil ka doctor Anil Kumar". The form is filled in English.
+              Check it, then click Add Patient.
+            </small>
           </div>
         )}
 
@@ -147,7 +190,7 @@ export default function PatientForm({ patient, options, onSave, onCancel }) {
             </div>
 
             {renderSelect("gender", "Gender", options.genders)}
-            {renderSelect("ward", "Ward", options.wards)}
+            {renderSelect("ward", "Ward", options.wards, wardNote)}
             {renderSelect("department", "Department", options.departments)}
             {renderSelect("doctor", "Doctor", options.doctors)}
 

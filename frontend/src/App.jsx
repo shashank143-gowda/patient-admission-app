@@ -11,6 +11,9 @@ import PatientForm from "./components/PatientForm.jsx";
 import ConfirmDialog from "./components/ConfirmDialog.jsx";
 import SummaryCards from "./components/SummaryCards.jsx";
 import Toast from "./components/Toast.jsx";
+import Charts from "./components/Charts.jsx";
+import BedAvailability from "./components/BedAvailability.jsx";
+import DischargeSummaryModal from "./components/DischargeSummaryModal.jsx";
 
 const EMPTY_FILTERS = { search: "", ward: "", department: "", doctor: "", status: "", sort: "newest" };
 
@@ -19,6 +22,9 @@ export default function App() {
   const [options, setOptions] = useState(null); // dropdown lists from backend
   const [patients, setPatients] = useState([]);
   const [summary, setSummary] = useState({ total: 0, admitted: 0, discharged: 0 });
+  const [beds, setBeds] = useState([]); // [{ ward, total, used, free }]
+  const [stats, setStats] = useState(null); // numbers for the charts
+  const [showCharts, setShowCharts] = useState(true);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [loading, setLoading] = useState(true);
   const [serverDown, setServerDown] = useState(false); // red banner if backend unreachable
@@ -27,6 +33,7 @@ export default function App() {
   const [showForm, setShowForm] = useState(false);
   const [editingPatient, setEditingPatient] = useState(null); // null = adding new
   const [patientToDelete, setPatientToDelete] = useState(null); // opens confirm box
+  const [summaryPatient, setSummaryPatient] = useState(null); // opens AI discharge summary
 
   // True when the user has typed a search or picked any filter (sort doesn't count)
   const hasFilters = Boolean(filters.search || filters.ward || filters.department || filters.doctor || filters.status);
@@ -47,10 +54,17 @@ export default function App() {
   async function loadPatients() {
     setLoading(true);
     try {
-      // Load the list and the summary numbers at the same time
-      const [list, counts] = await Promise.all([api.getPatients(filters), api.getSummary()]);
+      // Load the list, the summary numbers, the beds and the chart data at the same time
+      const [list, counts, bedList, chartData] = await Promise.all([
+        api.getPatients(filters),
+        api.getSummary(),
+        api.getBeds(),
+        api.getStats(),
+      ]);
       setPatients(list);
       setSummary(counts);
+      setBeds(bedList);
+      setStats(chartData);
       setServerDown(false);
     } catch (err) {
       showToast("error", err.message);
@@ -143,6 +157,17 @@ export default function App() {
 
         <SummaryCards summary={summary} />
 
+        <h2 className="section-title">Bed availability</h2>
+        <BedAvailability beds={beds} />
+
+        <div className="section-title-row">
+          <h2 className="section-title">Charts</h2>
+          <button className="btn btn-small btn-light" onClick={() => setShowCharts(!showCharts)}>
+            {showCharts ? "Hide" : "Show"}
+          </button>
+        </div>
+        {showCharts && <Charts stats={stats} />}
+
         {options && (
           <FilterBar
             filters={filters}
@@ -160,6 +185,7 @@ export default function App() {
           onEdit={openEditForm}
           onDelete={setPatientToDelete}
           onDischarge={handleDischarge}
+          onSummary={setSummaryPatient}
         />
       </main>
 
@@ -167,6 +193,7 @@ export default function App() {
         <PatientForm
           patient={editingPatient}
           options={options}
+          beds={beds}
           onSave={handleSave}
           onCancel={() => setShowForm(false)}
         />
@@ -178,6 +205,10 @@ export default function App() {
           onConfirm={handleConfirmDelete}
           onCancel={() => setPatientToDelete(null)}
         />
+      )}
+
+      {summaryPatient && (
+        <DischargeSummaryModal patient={summaryPatient} onClose={() => setSummaryPatient(null)} />
       )}
 
       <Toast toast={toast} onClose={() => setToast(null)} />
