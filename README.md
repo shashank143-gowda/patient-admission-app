@@ -8,7 +8,7 @@
 ## Tech Stack
 
 - **Frontend:** React + Vite, plain CSS, Recharts (charts)
-- **Backend:** Python, FastAPI, SQLAlchemy, Pydantic
+- **Backend:** Python, FastAPI.
 - **Database:** PostgreSQL (Neon) live, SQLite locally
 - **AI:** Google Gemini (voice entry, discharge summary)
 - **Hosting:** Vercel (frontend), Render (backend)
